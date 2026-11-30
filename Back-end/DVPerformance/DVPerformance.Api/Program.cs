@@ -91,7 +91,6 @@ public class Program
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.Database.MigrateAsync();
             await CatalogoPadraoService.InicializarContasPendentesAsync(db);
-            await CatalogoPadraoService.ClassificarFocosPendentesAsync(db);
         }
 
         // 2. Middleware de cabeçalhos de segurança HTTP e captura padronizada de erros de JSON (sem vazar detalhes internos)

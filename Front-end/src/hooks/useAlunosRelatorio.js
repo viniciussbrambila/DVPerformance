@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { buscarComCache, lerCache, temCache } from "../utils/cacheSessao";
-import { prepararAlunosRelatorio } from "../utils/relatorios";
 import {
   API_BASE_URL,
   fetchAutenticado,
@@ -51,6 +50,6 @@ export default function useAlunosRelatorio() {
     };
   }, [chave, usuarioId]);
 
-  const alunos = usuarioId ? prepararAlunosRelatorio(lista, usuarioId) : [];
+  const alunos = usuarioId ? lista : [];
   return { alunos, carregando, erro };
 }

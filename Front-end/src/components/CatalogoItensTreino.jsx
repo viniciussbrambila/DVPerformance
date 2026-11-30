@@ -5,8 +5,6 @@ import FocoMuscularSelect, {
   nivelPermitidoParaAluno,
   normalizarNivelExperiencia,
   obterNiveisPermitidos,
-  sugerirFocoMuscular,
-  sugerirNivelMinimo,
   useFocosMusculares,
 } from "./FocoMuscularSelect";
 import FiltroNivelExercicio from "./FiltroNivelExercicio";
@@ -103,8 +101,6 @@ export default function CatalogoItensTreino({
   const [editandoId, setEditandoId] = useState(null);
   const [idParaExcluir, setIdParaExcluir] = useState(null);
   const [form, setForm] = useState(formVazio);
-  const [focoAutomatico, setFocoAutomatico] = useState(false);
-  const [nivelManual, setNivelManual] = useState(false);
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [errosApi, setErrosApi] = useState([]);
   const [erroCarregamento, setErroCarregamento] = useState("");
@@ -170,31 +166,10 @@ export default function CatalogoItensTreino({
 
   const handleChange = (campo) => (e) => {
     const valor = e.target.value;
-    if (campo === "focoMuscular") {
-      setFocoAutomatico(false);
-      setForm((anterior) => ({ ...anterior, focoMuscular: valor }));
-      return;
-    }
-    if (campo === "nivelMinimo") {
-      setNivelManual(true);
-      setForm((anterior) => ({ ...anterior, nivelMinimo: valor }));
-      return;
-    }
-
     setForm((anterior) => {
       const proximo = { ...anterior, [campo]: valor };
-      if (campo === "nome" || campo === "grupo") {
-        const focoSugerido = sugerirFocoMuscular(proximo.grupo, proximo.nome);
-        if (campo === "grupo" && valor !== anterior.grupo) {
-          proximo.focoMuscular = focoSugerido;
-          setFocoAutomatico(Boolean(focoSugerido));
-        } else if (focoSugerido && (!anterior.focoMuscular || focoAutomatico)) {
-          proximo.focoMuscular = focoSugerido;
-          setFocoAutomatico(true);
-        }
-        if (campo === "nome" && !nivelManual) {
-          proximo.nivelMinimo = sugerirNivelMinimo(proximo.nome);
-        }
+      if (campo === "grupo" && valor !== anterior.grupo) {
+        proximo.focoMuscular = "";
       }
       return proximo;
     });
@@ -202,8 +177,6 @@ export default function CatalogoItensTreino({
 
   const abrirNovo = () => {
     setForm(formVazio);
-    setFocoAutomatico(false);
-    setNivelManual(false);
     setEditandoId(null);
     setTentouSalvar(false);
     setErrosApi([]);
@@ -214,17 +187,14 @@ export default function CatalogoItensTreino({
     const focoExistente =
       item.focoMuscular && item.focoMuscular !== "geral"
         ? item.focoMuscular
-        : sugerirFocoMuscular(item.grupo, item.nome);
+        : "";
     setForm({
       nome: item.nome,
       grupo: item.grupo,
-      focoMuscular: focoExistente || "",
-      nivelMinimo:
-        item.nivelMinimo || sugerirNivelMinimo(item.nome) || "Iniciante",
+      focoMuscular: focoExistente,
+      nivelMinimo: item.nivelMinimo || "Iniciante",
       descricao: item.descricao || "",
     });
-    setFocoAutomatico(false);
-    setNivelManual(Boolean(item.nivelMinimo));
     setEditandoId(item.id);
     setTentouSalvar(false);
     setErrosApi([]);
@@ -235,8 +205,6 @@ export default function CatalogoItensTreino({
     setFormAberto(false);
     setEditandoId(null);
     setForm(formVazio);
-    setFocoAutomatico(false);
-    setNivelManual(false);
     setTentouSalvar(false);
     setErrosApi([]);
   };
@@ -469,7 +437,6 @@ export default function CatalogoItensTreino({
                   onChange={handleChange("focoMuscular")}
                   catalogo={catalogoFocos}
                   error={focoInvalido}
-                  sugeridoAutomaticamente={focoAutomatico}
                   helperText={focoInvalido ? config.erroFocoInvalido : ""}
                 />
               </Grid>

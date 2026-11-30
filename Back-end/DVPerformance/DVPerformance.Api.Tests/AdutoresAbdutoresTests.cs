@@ -12,20 +12,20 @@ internal static class AdutoresAbdutoresTests
         var grupos = DivisoesTreinoTests.GruposPadrao();
         var exercicios = CatalogoPadraoService.ExerciciosPadrao.Select((item, i) => new Exercicio {
             Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+            FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
             GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
         var maquinas = CatalogoPadraoService.MaquinasPadrao.Select((item, i) => new Maquina {
             Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+            FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
             GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
 
         string Grupo(ItemTreino item) => item.ExercicioId is int id
             ? exercicios.Single(e => e.Id == id).Grupo : maquinas.Single(m => m.Id == item.MaquinaId).Grupo;
-        string NomeItem(ItemTreino item) => item.ExercicioId is int id
-            ? exercicios.Single(e => e.Id == id).Nome : maquinas.Single(m => m.Id == item.MaquinaId).Nome;
+        string NivelItem(ItemTreino item) => item.ExercicioId is int id
+            ? exercicios.Single(e => e.Id == id).NivelMinimo : maquinas.Single(m => m.Id == item.MaquinaId).NivelMinimo;
         string Foco(ItemTreino item) => item.ExercicioId is int id
-            ? FocosMusculares.Resolver(Grupo(item), exercicios.Single(e => e.Id == id).Nome,
-                exercicios.Single(e => e.Id == id).FocoMuscular)
-            : FocosMusculares.Resolver(Grupo(item), maquinas.Single(m => m.Id == item.MaquinaId).Nome,
-                maquinas.Single(m => m.Id == item.MaquinaId).FocoMuscular);
+            ? FocosMusculares.Resolver(Grupo(item), exercicios.Single(e => e.Id == id).FocoMuscular)
+            : FocosMusculares.Resolver(Grupo(item), maquinas.Single(m => m.Id == item.MaquinaId).FocoMuscular);
         Treino Gerar(DivisaoTreinoConfiguracao config, string nivel, List<Exercicio>? livres = null, List<Maquina>? equipamentos = null) =>
             TreinoEndpoints.GerarTreinoPersonalizado(new Aluno {
                 Id = 1, Nome = "Teste", Sexo = "M", Experiencia = nivel, FrequenciaSemanal = config.Dias,
@@ -56,7 +56,7 @@ internal static class AdutoresAbdutoresTests
                         "Não repetir o mesmo cadastro para completar a meta.");
                     if (nivel == "Iniciante")
                     {
-                        exigir(itens.All(i => FocosMusculares.CompativelComExperiencia(NomeItem(i), "Iniciante")),
+                        exigir(itens.All(i => FocosMusculares.CompativelComExperiencia("Iniciante", nivelMinimoItem: NivelItem(i))),
                             $"Iniciante não deve receber exercícios avançados em {config.Id} / {sessao.Titulo}.");
                     }
                 }
@@ -104,9 +104,9 @@ internal static class AdutoresAbdutoresTests
             foreach (var foco in new[] { "aducao", "abducao" })
             {
                 var livres = exercicios.Where(e => e.Grupo != "Adutores / Abdutores"
-                    || FocosMusculares.Resolver(e.Grupo, e.Nome, e.FocoMuscular) != foco).ToList();
+                    || FocosMusculares.Resolver(e.Grupo, e.FocoMuscular) != foco).ToList();
                 var equipamentos = maquinas.Where(m => m.Grupo != "Adutores / Abdutores"
-                    || FocosMusculares.Resolver(m.Grupo, m.Nome, m.FocoMuscular) != foco).ToList();
+                    || FocosMusculares.Resolver(m.Grupo, m.FocoMuscular) != foco).ToList();
                 var erros = TreinoEndpoints.ValidarCatalogoDivisao(config, grupos, livres, equipamentos);
                 var dia = foco == "aducao" ? "Treino C" : "Treino E";
                 var nome = foco == "aducao" ? "adutores (adução)" : "abdutores (abdução)";
@@ -138,9 +138,9 @@ internal static class AdutoresAbdutoresTests
         {
             var config = DivisoesTreino.Obter("ppl", 3)!;
             var livres = exercicios.Where(e => e.Grupo != "Adutores / Abdutores"
-                || FocosMusculares.Inferir(e.Grupo, e.Nome) == "aducao").ToList();
+                || e.FocoMuscular == "aducao").ToList();
             var equipamentos = maquinas.Where(m => m.Grupo != "Adutores / Abdutores"
-                || FocosMusculares.Inferir(m.Grupo, m.Nome) == "abducao").ToList();
+                || m.FocoMuscular == "abducao").ToList();
             var treino = Gerar(config, "Iniciante", livres, equipamentos);
             var especificos = treino.Itens.Where(i => Grupo(i) == "Adutores / Abdutores").ToArray();
             exigir(especificos.Length == 2

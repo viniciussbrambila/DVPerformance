@@ -1,16 +1,7 @@
 import { normalizarTextoBusca } from "./busca.js";
 
-export function prepararAlunosRelatorio(lista, usuarioId) {
-  return lista.filter(
-    (aluno) =>
-      aluno.ativo !== false &&
-      (aluno.usuarioId == null ||
-        String(aluno.usuarioId) === String(usuarioId)),
-  );
-}
-
 export function obterDataCadastro(aluno) {
-  const valor = aluno.dataCadastro || aluno.dataCriacao;
+  const valor = aluno?.dataCadastro;
   if (!valor) return null;
   const data = /^\d{4}-\d{2}-\d{2}$/.test(valor)
     ? new Date(`${valor}T12:00:00`)

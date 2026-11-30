@@ -24,18 +24,6 @@ public static class ExercicioEndpoints
 
         app.MapGet("/exercicios/focos-musculares", () => Results.Ok(FocosMusculares.Opcoes));
 
-        app.MapGet("/exercicios/sugerir-classificacao", (string? grupo, string? nome) =>
-        {
-            var focoSugerido = FocosMusculares.Inferir(grupo ?? string.Empty, nome);
-            var nivelSugerido = FocosMusculares.InferirNivelMinimo(nome);
-            return Results.Ok(new
-            {
-                focoMuscular = focoSugerido == "geral" ? string.Empty : focoSugerido,
-                nivelMinimo = nivelSugerido,
-                niveisDisponiveis = FocosMusculares.NiveisExperiencia
-            });
-        });
-
         // Cria um grupo de rotas com o prefixo "/exercicios"
         var grupo = app.MapGroup("/exercicios");
 
@@ -68,32 +56,16 @@ public static class ExercicioEndpoints
             {
                 // Retorna exclusivamente os exercícios da conta deste Personal
                 query = query.Where(e => e.UsuarioId == idResolvido.Value);
-
-                var exerciciosPersonal = await query
-                    .OrderBy(e => e.GrupoMuscular!.Regiao)
-                    .ThenBy(e => e.GrupoMuscular!.OrdemPrioridade)
-                    .ThenBy(e => e.GrupoMuscular!.Nome)
-                    .ThenBy(e => e.Nome)
-                    .ToListAsync();
-
-                return Results.Ok(exerciciosPersonal);
             }
 
-            // Caso a requisição não informe usuarioId (ex.: testes gerais), evita exibir cópias repetidas entre múltiplos Personals
-            var todos = await query
-                .OrderBy(e => e.Id)
-                .ToListAsync();
-
-            var exerciciosUnicos = todos
-                .GroupBy(e => (e.GrupoMuscularId, Nome: CatalogoPadraoService.NormalizarNome(e.Nome)))
-                .Select(g => g.First())
+            var exercicios = await query
                 .OrderBy(e => e.GrupoMuscular!.Regiao)
                 .ThenBy(e => e.GrupoMuscular!.OrdemPrioridade)
                 .ThenBy(e => e.GrupoMuscular!.Nome)
                 .ThenBy(e => e.Nome)
-                .ToList();
+                .ToListAsync();
 
-            return Results.Ok(exerciciosUnicos);
+            return Results.Ok(exercicios);
         });
 
         // GET /exercicios/{id} -> Busca um exercício ativo específico pelo Id no banco
@@ -343,22 +315,17 @@ public static class ExercicioEndpoints
 
         if (grupoEncontrado is not null)
         {
-            if (!string.IsNullOrWhiteSpace(exercicio.FocoMuscular)
-                && !FocosMusculares.Valido(grupoEncontrado.Nome, exercicio.FocoMuscular))
+            if (string.IsNullOrWhiteSpace(exercicio.FocoMuscular))
+            {
+                erros.Add("Selecione um foco muscular específico (padrão de movimento) para que o exercício se encaixe corretamente na geração de treinos.");
+            }
+            else if (!FocosMusculares.Valido(grupoEncontrado.Nome, exercicio.FocoMuscular))
             {
                 erros.Add("Selecione um foco muscular válido para o grupo informado.");
             }
             else
             {
-                var focoResolvido = FocosMusculares.Resolver(grupoEncontrado.Nome, nome, exercicio.FocoMuscular);
-                if (focoResolvido == "geral")
-                {
-                    erros.Add("Selecione um foco muscular específico (padrão de movimento) para que o exercício se encaixe corretamente na geração de treinos.");
-                }
-                else
-                {
-                    exercicio.FocoMuscular = focoResolvido;
-                }
+                exercicio.FocoMuscular = exercicio.FocoMuscular.Trim();
             }
         }
 
@@ -368,7 +335,7 @@ public static class ExercicioEndpoints
         }
         else
         {
-            exercicio.NivelMinimo = FocosMusculares.ResolverNivelMinimo(nome, exercicio.NivelMinimo);
+            exercicio.NivelMinimo = FocosMusculares.NormalizarNivelMinimo(exercicio.NivelMinimo);
         }
 
         return (erros, grupoEncontrado);

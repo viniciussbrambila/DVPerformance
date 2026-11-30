@@ -86,25 +86,21 @@ export default function PlanosExportados() {
       }
 
       try {
-        const dados = await buscarComCache(
-          chave,
-          async () => {
-            const response = await fetchAutenticado(`${API_URL}${query}`, {
-              cache: "no-store",
+        const dados = await buscarComCache(chave, async () => {
+          const response = await fetchAutenticado(`${API_URL}${query}`, {
+            cache: "no-store",
+          });
+          if (!response.ok) {
+            throw new Error("Não foi possível carregar os planos de treino.");
+          }
+          const lista = await response.json();
+          if (Array.isArray(lista)) {
+            lista.forEach((p) => {
+              if (p?.id != null) salvarCache(`planoDetalhe:${p.id}`, p);
             });
-            if (!response.ok) {
-              throw new Error("Não foi possível carregar os planos de treino.");
-            }
-            const lista = await response.json();
-            if (Array.isArray(lista)) {
-              lista.forEach((p) => {
-                if (p?.id != null) salvarCache(`planoDetalhe:${p.id}`, p);
-              });
-            }
-            return lista;
-          },
-          { forcar: true },
-        );
+          }
+          return lista;
+        });
         if (ativo) setPlanos(dados);
       } catch (err) {
         console.error("Erro ao carregar planos:", err);

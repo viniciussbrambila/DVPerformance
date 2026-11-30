@@ -59,160 +59,6 @@ export function obterNiveisPermitidos(experienciaAluno) {
   );
 }
 
-const contemQualquer = (texto, termos) =>
-  termos.some((termo) => texto.includes(termo));
-
-export function sugerirFocoMuscular(grupo, nome) {
-  const g = normalizarTextoBusca(grupo).trim();
-  const n = normalizarTextoBusca(nome).trim();
-  if (!g || !n) return "";
-
-  switch (g) {
-    case "peito":
-      if (n.includes("inclinad")) return "superior";
-      if (contemQualquer(n, ["declinad", "paralela", "mergulho", "polia alta"]))
-        return "inferior";
-      if (contemQualquer(n, ["reto", "peck deck", "voador", "crucifixo maquina"]))
-        return "esternocostal";
-      return "";
-    case "costas":
-      if (contemQualquer(n, ["puxada", "pulldown", "barra fixa", "gravitation"]))
-        return "puxada_vertical";
-      if (contemQualquer(n, ["remada", "serrote", "cavalinho"]))
-        return "remada_horizontal";
-      return "";
-    case "quadriceps":
-      if (n.includes("extensora")) return "extensao_joelho";
-      if (contemQualquer(n, ["afundo", "passada", "bulgaro"]))
-        return "unilateral";
-      if (contemQualquer(n, ["agachamento", "leg press", "hack"]))
-        return "agachamento_pressao";
-      return "";
-    case "posterior de coxa":
-      if (contemQualquer(n, ["stiff", "terra", "bom dia", "good morning"]))
-        return "extensao_quadril";
-      if (contemQualquer(n, ["flexora", "nordica"])) return "flexao_joelho";
-      return "";
-    case "gluteos":
-      if (contemQualquer(n, ["elevacao pelvica", "ponte de gluteo", "hip thrust"]))
-        return "elevacao_pelvica";
-      if (contemQualquer(n, ["coice", "extensao de quadril", "gluteo maquina"]))
-        return "extensao_quadril";
-      if (contemQualquer(n, ["bulgaro", "step-up", "step up", "subida no banco"]))
-        return "unilateral";
-      if (n.includes("sumo")) return "agachamento_sumo";
-      return "";
-    case "ombros":
-      if (contemQualquer(n, ["posterior", "inverso", "face pull"]))
-        return "posterior";
-      if (n.includes("lateral")) return "lateral";
-      if (n.includes("frontal")) return "frontal";
-      if (contemQualquer(n, ["desenvolvimento", "arnold"]))
-        return "desenvolvimento";
-      return "";
-    case "trapezio":
-      if (n.includes("remada alta")) return "remada_alta";
-      if (n.includes("encolhimento")) return "encolhimento";
-      return "";
-    case "adutores / abdutores":
-      if (contemQualquer(n, ["adutor", "adutora", "aducao"])) return "aducao";
-      if (contemQualquer(n, ["abdutor", "abdutora", "abducao"]))
-        return "abducao";
-      return "";
-    case "biceps":
-      if (contemQualquer(n, ["martelo", "inversa"])) return "neutro_pronado";
-      if (n.includes("inclinad")) return "ombro_estendido";
-      if (contemQualquer(n, ["scott", "concentrada", "aranha"]))
-        return "ombro_flexionado";
-      if (n.includes("rosca")) return "supinado";
-      return "";
-    case "triceps":
-      if (contemQualquer(n, ["frances", "testa"])) return "braco_elevado";
-      if (contemQualquer(n, ["coice", "banco", "paralela", "mergulho"]))
-        return "braco_atras";
-      if (contemQualquer(n, ["pulley", "corda", "barra", "supino fechado", "maquina"]))
-        return "braco_ao_lado";
-      return "";
-    case "antebraco":
-      if (n.includes("inversa")) return "extensao_punho";
-      if (contemQualquer(n, ["punho", "pronacao", "supinacao"]))
-        return "flexao_punho";
-      if (n.includes("fazendeiro")) return "pegada";
-      return "";
-    case "panturrilha":
-      if (n.includes("sentado")) return "joelho_flexionado";
-      if (contemQualquer(n, ["em pe", "leg press", "hack", "smith", "burrinho"]))
-        return "joelho_estendido";
-      return "";
-    case "abdomen":
-      if (contemQualquer(n, ["obliquo", "bicicleta", "lenhador", "lateral"]))
-        return "obliquo_rotacao";
-      if (contemQualquer(n, ["prancha", "roda abdominal", "ab wheel"]))
-        return "estabilizacao";
-      if (n.includes("infra")) return "flexao_inferior";
-      if (n.includes("abdominal")) return "flexao_tronco";
-      return "";
-    case "lombar":
-      if (contemQualquer(n, ["superman", "bird dog", "perdigueiro", "ponte"]))
-        return "estabilizacao";
-      if (contemQualquer(n, ["hiperextensao", "extensao lombar", "banco romano", "bom dia", "good morning", "maquina"]))
-        return "extensao_lombar";
-      return "";
-    default:
-      return "";
-  }
-}
-
-export function sugerirNivelMinimo(nome) {
-  const n = normalizarTextoBusca(nome).trim();
-  if (!n) return "Iniciante";
-
-  if (
-    contemQualquer(n, [
-      "flexao nordica",
-      "roda abdominal",
-      "ab wheel",
-      "bom dia",
-      "good morning",
-      "agachamento frontal",
-      "barra fixa",
-      "puxada na barra fixa",
-      "levantamento terra",
-    ])
-  ) {
-    return "Avançado";
-  }
-
-  if (
-    contemQualquer(n, [
-      "agachamento livre",
-      "agachamento bulgaro",
-      "agachamento sumo com barra",
-      "passada com",
-      "afundo com barra",
-      "stiff com barra",
-      "remada curvada",
-      "remada cavalinho",
-      "supino declinado com barra",
-      "desenvolvimento militar",
-      "desenvolvimento arnold",
-      "paralelas",
-      "mergulho nas paralelas",
-      "triceps testa com barra",
-      "rosca aranha",
-      "elevacao pelvica com barra",
-      "abdominal infra na barra",
-      "caminhada do fazendeiro",
-      "rolo de punho",
-      "wrist roller",
-    ])
-  ) {
-    return "Intermediário";
-  }
-
-  return "Iniciante";
-}
-
 export function useFocosMusculares() {
   const [focos, setFocos] = useState(() => lerCache(CHAVE_CACHE) || {});
   const [carregando, setCarregando] = useState(() => !temCache(CHAVE_CACHE));
@@ -310,7 +156,6 @@ export default function FocoMuscularSelect({
   catalogo,
   error = false,
   helperText = "",
-  sugeridoAutomaticamente = false,
 }) {
   const { focos, carregando, erro, recarregar } = catalogo;
   const opcoes = (focos[grupo] || []).filter((opcao) => opcao.id !== "geral");
@@ -323,9 +168,7 @@ export default function FocoMuscularSelect({
       ? "Selecione o grupo muscular primeiro para liberar os padrões de movimento."
       : carregando && opcoes.length === 0
         ? "Carregando padrões de movimento..."
-        : sugeridoAutomaticamente && value
-          ? "Padrão de movimento sugerido automaticamente pelo nome (você pode alterá-lo se desejar)."
-          : "Obrigatório: escolha o padrão biomecânico do movimento para que ele encaixe na ordem e nas vagas corretas do treino.");
+        : "Obrigatório: escolha o padrão biomecânico do movimento para que ele encaixe na ordem e nas vagas corretas do treino.");
 
   return (
     <Box>

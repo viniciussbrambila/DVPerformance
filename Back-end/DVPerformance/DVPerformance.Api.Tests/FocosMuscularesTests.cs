@@ -32,60 +32,54 @@ internal static class FocosMuscularesTests
                 exigir(!FocosMusculares.Valido(grupo.Nome, "inexistente")
                     && !FocosMusculares.Valido(grupo.Nome, null)
                     && !FocosMusculares.Valido(grupo.Nome, " "), "Não aceitar valores fora das opções.");
-                exigir(FocosMusculares.Inferir(grupo.Id, null) == "geral"
-                    && FocosMusculares.Inferir(grupo.Nome, "Movimento personalizado desconhecido") == "geral",
-                    "Nome desconhecido não pode ganhar uma classificação inventada.");
             }
             exigir(!FocosMusculares.Valido("Peito", "braco_elevado")
                 && !FocosMusculares.Valido("Grupo inexistente", "geral"), "Validar a combinação de grupo e foco.");
-            exigir(FocosMusculares.Inferir(0, "Supino Inclinado") == "geral"
-                && FocosMusculares.Inferir(999, "Supino Inclinado") == "geral", "IDs desconhecidos devem ser conservadores.");
         });
 
-        testar("classificação agrupa variações de equipamento e diferencia ênfases reconhecidas", () =>
+        testar("catálogo padrão define foco e nível diretamente sem depender de inferência por nome", () =>
         {
+            var exerciciosPeito = CatalogoPadraoService.ExerciciosPadrao.Where(e => e.GrupoMuscularId == 1).ToList();
+            var maquinasPeito = CatalogoPadraoService.MaquinasPadrao.Where(m => m.GrupoMuscularId == 1).ToList();
+
             string[] inclinados = ["Supino Inclinado com Barra", "Supino Inclinado com Halteres",
-                "Crucifixo Inclinado com Halteres", "Supino Inclinado Máquina"];
-            exigir(inclinados.All(nome => FocosMusculares.Inferir("Peito", nome) == "superior"),
-                "Barra, halter, crucifixo e máquina inclinados compartilham o foco superior.");
-            exigir(FocosMusculares.Inferir("Peito", "Supino Reto com Barra") == "esternocostal"
-                && FocosMusculares.Inferir("Peito", "Supino Declinado com Barra") == "inferior",
-                "Diferenciar os padrões horizontal, inclinado e declinado.");
-            string[] elevados = ["Tríceps Francês Bilateral com Halter", "Tríceps Francês Unilateral com Halter",
-                "Tríceps Francês na Polia Alta com Corda", "Tríceps Testa com Barra W"];
-            exigir(elevados.All(nome => FocosMusculares.Inferir("Tríceps", nome) == "braco_elevado"),
-                "Francês e suas variações, inclusive testa, não podem formar focos artificiais por equipamento.");
-            exigir(FocosMusculares.Inferir("TRICEPS", "TRICEPS PULLEY COM CORDA") == "braco_ao_lado"
-                && FocosMusculares.Inferir("Tríceps", "Tríceps Coice com Halter") == "braco_atras",
-                "Separar padrões do tríceps e tolerar nomes sem acento ou em maiúsculas.");
-            exigir(FocosMusculares.Inferir("Ombros", "Elevação Lateral Inclinada no Banco") == "lateral"
-                && FocosMusculares.Inferir("Ombros", "Crucifixo Inverso Inclinado com Halteres") == "posterior",
-                "Inclinação do banco não altera o grupo nem torna toda elevação um foco superior.");
+                "Crucifixo Inclinado com Halteres"];
+            exigir(inclinados.All(nome => exerciciosPeito.Single(e => e.Nome == nome).FocoMuscular == "superior")
+                && maquinasPeito.Single(m => m.Nome == "Supino Inclinado Máquina Articulada").FocoMuscular == "superior",
+                "Barra, halter, crucifixo e máquina inclinados compartilham o foco superior no catálogo.");
+
+            exigir(exerciciosPeito.Single(e => e.Nome == "Supino Reto com Barra").FocoMuscular == "esternocostal"
+                && exerciciosPeito.Single(e => e.Nome == "Supino Declinado com Barra").FocoMuscular == "inferior",
+                "Diferenciar os padrões horizontal, inclinado e declinado no catálogo.");
+
+            var exerciciosTriceps = CatalogoPadraoService.ExerciciosPadrao.Where(e => e.GrupoMuscularId == 10).ToList();
+            var maquinasTriceps = CatalogoPadraoService.MaquinasPadrao.Where(m => m.GrupoMuscularId == 10).ToList();
+            exigir(exerciciosTriceps.Single(e => e.Nome == "Tríceps Francês Bilateral com Halter").FocoMuscular == "braco_elevado"
+                && maquinasTriceps.Single(m => m.Nome == "Tríceps Corda na Polia Alta").FocoMuscular == "braco_ao_lado"
+                && exerciciosTriceps.Single(e => e.Nome == "Tríceps Coice com Halter").FocoMuscular == "braco_atras",
+                "Separar padrões do tríceps diretamente no catálogo.");
         });
 
         testar("foco explícito prevalece e dados inválidos mantêm fallback conservador", () =>
         {
-            exigir(FocosMusculares.Resolver("Peito", "Supino Inclinado", "inferior") == "inferior",
+            exigir(FocosMusculares.Resolver("Peito", "inferior") == "inferior",
                 "Preservar classificação manual válida ao resolver um item.");
-            exigir(FocosMusculares.Resolver("Peito", "Supino Inclinado", "geral") == "geral",
-                "Geral escolhido explicitamente não deve ser substituído por inferência.");
-            exigir(FocosMusculares.Resolver("Peito", "Supino Inclinado", null) == "superior"
-                && FocosMusculares.Resolver("Peito", "Supino Inclinado", " ") == "superior",
-                "Classificar automaticamente cadastros anteriores sem foco.");
-            exigir(FocosMusculares.Resolver("Peito", "Supino Inclinado", "braco_elevado") == "geral",
+            exigir(FocosMusculares.Resolver("Peito", "geral") == "geral",
+                "Geral permanece como fallback conservador.");
+            exigir(FocosMusculares.Resolver("Peito", null) == "geral"
+                && FocosMusculares.Resolver("Peito", " ") == "geral",
+                "Itens sem foco usam fallback conservador sem tentar adivinhar pelo nome.");
+            exigir(FocosMusculares.Resolver("Peito", "braco_elevado") == "geral",
                 "Um foco inválido nunca deve abrir uma vaga adicional na geração.");
         });
 
-        testar("todo o catálogo padrão recebe classificação válida para o grupo", () =>
+        testar("todo o catálogo padrão recebe foco e nível mínimo válidos para o grupo", () =>
         {
             foreach (var item in CatalogoPadraoService.ExerciciosPadrao.Concat(CatalogoPadraoService.MaquinasPadrao))
             {
                 var grupo = grupos.Single(g => g.Id == item.GrupoMuscularId);
-                var foco = FocosMusculares.Inferir(item.GrupoMuscularId, item.Nome);
-                exigir(foco == FocosMusculares.Geral || FocosMusculares.Valido(grupo.Nome, foco), $"Foco incompatível: {grupo.Nome} / {item.Nome}.");
-                exigir(foco == FocosMusculares.Inferir(grupo.Nome, item.Nome), "IDs e nomes devem produzir a mesma classificação.");
-                var geralEsperado = item.Nome is "Pullover com Halter" or "Rolo de Punho (Wrist Roller)";
-                exigir((foco == "geral") == geralEsperado, $"Revisar classificação de {item.Nome} ({foco}).");
+                exigir(FocosMusculares.Valido(grupo.Nome, item.FocoMuscular), $"Foco incompatível: {grupo.Nome} / {item.Nome} ({item.FocoMuscular}).");
+                exigir(FocosMusculares.NivelValido(item.NivelMinimo), $"Nível mínimo inválido em {item.Nome}: {item.NivelMinimo}.");
             }
         });
 
@@ -148,9 +142,11 @@ internal static class FocosMuscularesTests
 
         testar("100 sorteios limitam supinos inclinados a duas ocorrências por dia", () =>
         {
-            var exercicios = Livres("Peito", "Supino Inclinado com Barra", "Supino Inclinado com Halteres",
-                "Crucifixo Inclinado com Halteres");
-            var maquinas = Maquinas("Peito", "Supino Inclinado Máquina", "Supino Inclinado no Smith");
+            var exercicios = Livres("Peito", ("Supino Inclinado com Barra", "superior"),
+                ("Supino Inclinado com Halteres", "superior"),
+                ("Crucifixo Inclinado com Halteres", "superior"));
+            var maquinas = Maquinas("Peito", ("Supino Inclinado Máquina", "superior"),
+                ("Supino Inclinado no Smith", "superior"));
             for (int tentativa = 0; tentativa < 100; tentativa++)
             {
                 var treino = Gerar(Sessao("Peito"), exercicios, maquinas);
@@ -160,8 +156,11 @@ internal static class FocosMuscularesTests
 
         testar("peito cobre focos diferentes antes de repetir e limita cada foco a duas ocorrências", () =>
         {
-            var exercicios = Livres("Peito", "Supino Inclinado com Barra", "Supino Inclinado com Halteres",
-                "Supino Reto com Barra", "Crucifixo Reto com Halteres", "Supino Declinado com Barra");
+            var exercicios = Livres("Peito", ("Supino Inclinado com Barra", "superior"),
+                ("Supino Inclinado com Halteres", "superior"),
+                ("Supino Reto com Barra", "esternocostal"),
+                ("Crucifixo Reto com Halteres", "esternocostal"),
+                ("Supino Declinado com Barra", "inferior"));
             for (int tentativa = 0; tentativa < 30; tentativa++)
             {
                 var treino = Gerar(Sessao("Peito"), exercicios, []);
@@ -177,10 +176,12 @@ internal static class FocosMuscularesTests
 
         testar("francês e pulley respeitam duas ocorrências por foco entre equipamentos", () =>
         {
-            var exercicios = Livres("Tríceps", "Tríceps Francês Bilateral com Halter",
-                "Tríceps Francês Unilateral com Halter", "Tríceps Testa com Barra W");
-            var maquinas = Maquinas("Tríceps", "Tríceps Francês na Polia Alta com Corda",
-                "Tríceps Pulley com Corda", "Tríceps Pulley com Barra Reta");
+            var exercicios = Livres("Tríceps", ("Tríceps Francês Bilateral com Halter", "braco_elevado"),
+                ("Tríceps Francês Unilateral com Halter", "braco_elevado"),
+                ("Tríceps Testa com Barra W", "braco_elevado"));
+            var maquinas = Maquinas("Tríceps", ("Tríceps Francês na Polia Alta com Corda", "braco_elevado"),
+                ("Tríceps Pulley com Corda", "braco_ao_lado"),
+                ("Tríceps Pulley com Barra Reta", "braco_ao_lado"));
             for (int tentativa = 0; tentativa < 100; tentativa++)
             {
                 var treino = Gerar(Sessao("Tríceps"), exercicios, maquinas);
@@ -193,8 +194,9 @@ internal static class FocosMuscularesTests
 
         testar("foco distinto de outro equipamento prevalece sobre a meta de máquinas", () =>
         {
-            var exercicios = Livres("Peito", "Supino Reto com Halteres");
-            var maquinas = Maquinas("Peito", "Supino Inclinado Máquina", "Supino Inclinado no Smith");
+            var exercicios = Livres("Peito", ("Supino Reto com Halteres", "esternocostal"));
+            var maquinas = Maquinas("Peito", ("Supino Inclinado Máquina", "superior"),
+                ("Supino Inclinado no Smith", "superior"));
             var treino = Gerar(Sessao("Peito"), exercicios, maquinas, "Iniciante");
             exigir(treino.Itens.Count == 3 && treino.Itens.Count(i => i.ExercicioId.HasValue) == 1
                 && treino.Itens.Count(i => i.MaquinaId.HasValue) == 2, "Admitir duas máquinas do mesmo foco após cobrir o outro foco.");
@@ -204,11 +206,12 @@ internal static class FocosMuscularesTests
 
         testar("geral não se combina com outros focos e classificados têm preferência", () =>
         {
-            var exercicios = Livres("Peito", "Exercício personalizado A", "Exercício personalizado B");
-            var maquinas = Maquinas("Peito", "Máquina personalizada A", "Máquina personalizada B");
+            var exercicios = Livres("Peito", ("Exercício personalizado A", "geral"), ("Exercício personalizado B", "geral"));
+            var maquinas = Maquinas("Peito", ("Máquina personalizada A", "geral"), ("Máquina personalizada B", "geral"));
             exigir(Gerar(Sessao("Peito"), exercicios, maquinas).Itens.Count == 1,
-                "Cadastros desconhecidos não criam focos únicos artificiais.");
-            var classificados = Livres("Peito", "Supino Inclinado com Barra", "Supino Reto com Barra");
+                "Cadastros sem foco específico não criam focos únicos artificiais.");
+            var classificados = Livres("Peito", ("Supino Inclinado com Barra", "superior"),
+                ("Supino Reto com Barra", "esternocostal"));
             for (int tentativa = 0; tentativa < 30; tentativa++)
             {
                 var treino = Gerar(Sessao("Peito"), classificados, maquinas, "Iniciante");
@@ -225,7 +228,9 @@ internal static class FocosMuscularesTests
         {
             var config = new DivisaoTreinoConfiguracao("teste", "Teste", 2, "", [
                 new("Treino A - Peito", ["Peito"]), new("Treino B - Peito", ["Peito"])]);
-            var exercicios = Livres("Peito", "Supino Inclinado com Barra", "Supino Reto com Barra", "Supino Declinado com Barra");
+            var exercicios = Livres("Peito", ("Supino Inclinado com Barra", "superior"),
+                ("Supino Reto com Barra", "esternocostal"),
+                ("Supino Declinado com Barra", "inferior"));
             var treino = Gerar(config, exercicios, []);
             exigir(treino.Itens.Count == 6 && treino.Itens.Select(i => i.ExercicioId).Distinct().Count() == 3,
                 "Reutilizar os três movimentos no segundo dia, preservando a restrição dentro de cada sessão.");
@@ -236,7 +241,7 @@ internal static class FocosMuscularesTests
         testar("bíceps e tríceps precedem ombros, trapézio passa à terceira prioridade e séries são preservadas", () =>
         {
             string[] nomes = ["Ombros", "Tríceps", "Bíceps", "Trapézio", "Peito", "Panturrilha", "Abdômen"];
-            var exercicios = nomes.SelectMany(n => Livres(n, $"Movimento de {n}"))
+            var exercicios = nomes.SelectMany(n => Livres(n, ($"Movimento de {n}", FocosMusculares.Opcoes[n][0].Id)))
                 .Select((e, i) => { e.Id = i + 1; return e; }).ToList();
             var treino = Gerar(Sessao(nomes), exercicios, [], "Intermediário");
             var sequencia = treino.Itens.Select(i => exercicios.Single(e => e.Id == i.ExercicioId).GrupoMuscular!.Nome);
@@ -254,9 +259,11 @@ internal static class FocosMuscularesTests
         {
             var exercicios = CatalogoPadraoService.ExerciciosPadrao.Select((item, i) => new Exercicio {
                 Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+                FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
                 GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
             var maquinas = CatalogoPadraoService.MaquinasPadrao.Select((item, i) => new Maquina {
                 Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+                FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
                 GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
             foreach (var nivel in new[] { "Iniciante", "Intermediário", "Avançado" })
             for (int tentativa = 0; tentativa < 100; tentativa++)
@@ -313,9 +320,12 @@ internal static class FocosMuscularesTests
 
         testar("catálogo escasso não permite completar o volume com abdômen excedente", () =>
         {
-            var peito = Livres("Peito", "Supino Reto com Barra");
-            var abdomen = Livres("Abdômen", "Abdominal Supra", "Abdominal Infra",
-                "Prancha Frontal", "Prancha Lateral", "Abdominal Bicicleta")
+            var peito = Livres("Peito", ("Supino Reto com Barra", "esternocostal"));
+            var abdomen = Livres("Abdômen", ("Abdominal Supra", "flexao_tronco"),
+                ("Abdominal Infra", "retroversao_pelve"),
+                ("Prancha Frontal", "anti_extensao"),
+                ("Prancha Lateral", "estabilizacao_lateral"),
+                ("Abdominal Bicicleta", "rotacao"))
                 .Select(e => { e.Id += 10; return e; }).ToList();
             var exercicios = peito.Concat(abdomen).ToList();
             var treino = Gerar(Sessao("Abdômen", "Peito"), exercicios, []);
@@ -328,9 +338,11 @@ internal static class FocosMuscularesTests
         {
             var exercicios = CatalogoPadraoService.ExerciciosPadrao.Select((item, i) => new Exercicio {
                 Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+                FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
                 GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
             var maquinas = CatalogoPadraoService.MaquinasPadrao.Select((item, i) => new Maquina {
                 Id = i + 1, Nome = item.Nome, GrupoMuscularId = item.GrupoMuscularId,
+                FocoMuscular = item.FocoMuscular, NivelMinimo = item.NivelMinimo,
                 GrupoMuscular = grupos.Single(g => g.Id == item.GrupoMuscularId) }).ToList();
             for (int tentativa = 0; tentativa < 10; tentativa++)
             foreach (var config in DivisoesTreino.Todas)
@@ -376,17 +388,19 @@ internal static class FocosMuscularesTests
     private static DivisaoTreinoConfiguracao Sessao(params string[] grupos) =>
         new("teste", "Teste", 1, "", [new("Treino A - Teste", grupos)]);
 
-    private static List<Exercicio> Livres(string nomeGrupo, params string[] nomes)
+    private static List<Exercicio> Livres(string nomeGrupo, params (string Nome, string Foco)[] itens)
     {
         var grupo = DivisoesTreinoTests.GruposPadrao().Single(g => g.Nome == nomeGrupo);
-        return nomes.Select((nome, i) => new Exercicio { Id = i + 1, Nome = nome,
+        return itens.Select((item, i) => new Exercicio { Id = i + 1, Nome = item.Nome,
+            FocoMuscular = item.Foco, NivelMinimo = "Iniciante",
             GrupoMuscularId = grupo.Id, GrupoMuscular = grupo }).ToList();
     }
 
-    private static List<Maquina> Maquinas(string nomeGrupo, params string[] nomes)
+    private static List<Maquina> Maquinas(string nomeGrupo, params (string Nome, string Foco)[] itens)
     {
         var grupo = DivisoesTreinoTests.GruposPadrao().Single(g => g.Nome == nomeGrupo);
-        return nomes.Select((nome, i) => new Maquina { Id = i + 1, Nome = nome,
+        return itens.Select((item, i) => new Maquina { Id = i + 1, Nome = item.Nome,
+            FocoMuscular = item.Foco, NivelMinimo = "Iniciante",
             GrupoMuscularId = grupo.Id, GrupoMuscular = grupo }).ToList();
     }
 
@@ -402,9 +416,9 @@ internal static class FocosMuscularesTests
         if (item.ExercicioId is int id)
         {
             var exercicio = exercicios.Single(e => e.Id == id);
-            return FocosMusculares.Resolver(exercicio.GrupoMuscular!.Nome, exercicio.Nome, exercicio.FocoMuscular);
+            return FocosMusculares.Resolver(exercicio.GrupoMuscular!.Nome, exercicio.FocoMuscular);
         }
         var maquina = maquinas.Single(m => m.Id == item.MaquinaId);
-        return FocosMusculares.Resolver(maquina.GrupoMuscular!.Nome, maquina.Nome, maquina.FocoMuscular);
+        return FocosMusculares.Resolver(maquina.GrupoMuscular!.Nome, maquina.FocoMuscular);
     }
 }

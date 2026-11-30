@@ -229,11 +229,7 @@ export default function PlanoDetalhe() {
   }
 
   const dias = editando ? diasEdicao : plano.dias || [];
-  const dicas = Array.isArray(plano.dicas)
-    ? plano.dicas.slice(0, 2)
-    : plano.dica
-      ? [plano.dica]
-      : [];
+  const dicas = Array.isArray(plano.dicas) ? plano.dicas.slice(0, 2) : [];
   const minutosAerobico = Number(edicaoAerobico?.minutos);
   const tempoAerobicoValido = Boolean(
     edicaoAerobico &&

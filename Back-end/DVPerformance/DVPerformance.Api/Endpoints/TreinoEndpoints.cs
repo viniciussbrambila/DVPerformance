@@ -127,38 +127,6 @@ public static class TreinoEndpoints
             return Results.Ok(FormatarPlanoResposta(treino));
         });
 
-        // GET /treinos/aluno/{alunoId} -> Lista o histórico de fichas de treino de um aluno específico
-        grupo.MapGet("/aluno/{alunoId:int}", async (int alunoId, HttpContext httpContext, AppDbContext db) =>
-        {
-            if (alunoId <= 0)
-            {
-                return Results.BadRequest(new { mensagem = "O ID do aluno deve ser um número inteiro positivo." });
-            }
-
-            var aluno = await db.Alunos.AsNoTracking().FirstOrDefaultAsync(a => a.Id == alunoId);
-            if (aluno is not null && AutorizacaoEndpoints.ValidarMesmoUsuario(httpContext, aluno.UsuarioId) is IResult erroPropriedade)
-            {
-                return erroPropriedade;
-            }
-
-            var treinos = await db.Treinos
-                .AsNoTracking()
-                .Where(t => t.AlunoId == alunoId && t.Ativo)
-                .Include(t => t.Aluno)
-                .Include(t => t.DicaObjetivo)
-                .Include(t => t.SegundaDicaObjetivo)
-                .Include(t => t.Itens.OrderBy(i => i.Id))
-                    .ThenInclude(i => i.Exercicio)
-                        .ThenInclude(e => e!.GrupoMuscular)
-                .Include(t => t.Itens)
-                    .ThenInclude(i => i.Maquina)
-                        .ThenInclude(m => m!.GrupoMuscular)
-                .OrderByDescending(t => t.DataCriacao)
-                .ToListAsync();
-
-            return Results.Ok(treinos.Select(FormatarPlanoResposta));
-        });
-
         // POST /treinos/gerar/{alunoId} -> Motor Inteligente DV Performance: gera e salva a ficha (automática ou manual em branco)
         grupo.MapPost("/gerar/{alunoId:int}", async (int alunoId, int? usuarioId, string? divisao, HttpContext httpContext, AppDbContext db) =>
         {
@@ -262,19 +230,6 @@ public static class TreinoEndpoints
                     .Include(m => m.GrupoMuscular)
                     .Where(m => m.Ativo && (donoId == null || m.UsuarioId == donoId))
                     .ToListAsync();
-
-                if (donoId is null)
-                {
-                    exerciciosDisponiveis = exerciciosDisponiveis
-                        .GroupBy(e => (e.GrupoMuscularId, Nome: CatalogoPadraoService.NormalizarNome(e.Nome)))
-                        .Select(g => g.First())
-                        .ToList();
-
-                    maquinasDisponiveis = maquinasDisponiveis
-                        .GroupBy(m => (m.GrupoMuscularId, Nome: CatalogoPadraoService.NormalizarNome(m.Nome)))
-                        .Select(g => g.First())
-                        .ToList();
-                }
 
                 if (exerciciosDisponiveis.Count == 0 && maquinasDisponiveis.Count == 0)
                 {
@@ -605,179 +560,6 @@ public static class TreinoEndpoints
             return Results.Ok(FormatarPlanoResposta(treino));
         });
 
-        // PUT /treinos/itens/{idItem} -> Permite ao Personal editar um item específico do treino gerado (séries, repetições, descanso, aeróbico ou trocar exercício/máquina)
-        grupo.MapPut("/itens/{idItem:int}", async (int idItem, ItemTreino dadosAtualizados, HttpContext httpContext, AppDbContext db) =>
-        {
-            if (idItem <= 0)
-            {
-                return Results.BadRequest(new { mensagem = "O ID do item de treino deve ser um número inteiro positivo." });
-            }
-
-            var item = await db.ItensTreino.FindAsync(idItem);
-            if (item is null)
-            {
-                return Results.NotFound(new { mensagem = "Item de treino não encontrado." });
-            }
-
-            var treinoDoItem = await db.Treinos
-                .Include(t => t.Aluno)
-                .FirstOrDefaultAsync(t => t.Id == item.TreinoId && t.Ativo);
-
-            if (treinoDoItem is null)
-            {
-                return Results.NotFound(new { mensagem = "Ficha de treino não encontrada ou desativada." });
-            }
-
-            var donoId = treinoDoItem.UsuarioId ?? treinoDoItem.Aluno?.UsuarioId;
-            if (AutorizacaoEndpoints.ValidarMesmoUsuario(httpContext, donoId) is IResult erroPropriedade)
-            {
-                return erroPropriedade;
-            }
-
-            if (dadosAtualizados.Series < MinSeries || dadosAtualizados.Series > MaxSeries)
-            {
-                return Results.BadRequest(new { mensagem = $"O número de séries deve ser entre {MinSeries} e {MaxSeries}." });
-            }
-
-            if (!TempoAerobicoValido(dadosAtualizados.TempoAerobico))
-            {
-                return Results.BadRequest(new
-                {
-                    mensagem = $"Informe o aeróbico entre {MinAerobicoMinutos} e {MaxAerobicoMinutos} minutos inteiros. Use zero para removê-lo."
-                });
-            }
-
-            string? repeticaoNormalizada = null;
-            if (!string.IsNullOrWhiteSpace(dadosAtualizados.Repeticao))
-            {
-                if (!TentarNormalizarRepeticoes(dadosAtualizados.Repeticao, out repeticaoNormalizada))
-                {
-                    return Results.BadRequest(new
-                    {
-                        mensagem = $"O número de repetições deve ser entre {MinRepeticoes} e {MaxRepeticoes} (ex.: 10 ou 8-12)."
-                    });
-                }
-            }
-
-            string? descansoNormalizado = null;
-            if (!string.IsNullOrWhiteSpace(dadosAtualizados.TempoDescanso))
-            {
-                if (!TentarNormalizarDescanso(dadosAtualizados.TempoDescanso, out descansoNormalizado))
-                {
-                    return Results.BadRequest(new
-                    {
-                        mensagem = $"O tempo de descanso deve ser entre {MinDescansoSegundos} e {MaxDescansoSegundos} segundos."
-                    });
-                }
-            }
-
-            if (dadosAtualizados.ExercicioId.HasValue == dadosAtualizados.MaquinaId.HasValue)
-            {
-                return Results.BadRequest(new
-                {
-                    mensagem = "Selecione apenas um exercício ou uma máquina para cada item do plano."
-                });
-            }
-
-            if (dadosAtualizados.ExercicioId.HasValue && dadosAtualizados.ExercicioId != item.ExercicioId)
-            {
-                var exercicio = await db.Exercicios.AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.Id == dadosAtualizados.ExercicioId.Value);
-                if (exercicio is null || !exercicio.Ativo || (donoId.HasValue && exercicio.UsuarioId != donoId))
-                {
-                    return Results.BadRequest(new
-                    {
-                        mensagem = "Selecione um exercício ativo do catálogo da conta responsável pelo plano."
-                    });
-                }
-
-                if (ValidarNivelItemParaAluno(treinoDoItem.Aluno, exercicio.Nome, exercicio.NivelMinimo, "exercício") is string erroNivelExercicio)
-                {
-                    return Results.BadRequest(new { mensagem = erroNivelExercicio });
-                }
-            }
-
-            if (dadosAtualizados.MaquinaId.HasValue && dadosAtualizados.MaquinaId != item.MaquinaId)
-            {
-                var maquina = await db.Maquinas.AsNoTracking()
-                    .FirstOrDefaultAsync(m => m.Id == dadosAtualizados.MaquinaId.Value);
-                if (maquina is null || !maquina.Ativo || (donoId.HasValue && maquina.UsuarioId != donoId))
-                {
-                    return Results.BadRequest(new
-                    {
-                        mensagem = "Selecione uma máquina ativa do catálogo da conta responsável pelo plano."
-                    });
-                }
-
-                if (ValidarNivelItemParaAluno(treinoDoItem.Aluno, maquina.Nome, maquina.NivelMinimo, "máquina") is string erroNivelMaquina)
-                {
-                    return Results.BadRequest(new { mensagem = erroNivelMaquina });
-                }
-            }
-
-            var divisao = string.IsNullOrWhiteSpace(dadosAtualizados.DivisaoTreino)
-                ? item.DivisaoTreino
-                : dadosAtualizados.DivisaoTreino.Trim();
-            var itemRepetido = await db.ItensTreino.AnyAsync(i =>
-                i.Id != idItem && i.TreinoId == item.TreinoId && i.DivisaoTreino == divisao
-                && ((dadosAtualizados.ExercicioId.HasValue && i.ExercicioId == dadosAtualizados.ExercicioId)
-                    || (dadosAtualizados.MaquinaId.HasValue && i.MaquinaId == dadosAtualizados.MaquinaId)));
-            if (itemRepetido)
-            {
-                return Results.BadRequest(new
-                {
-                    mensagem = "Não é permitido repetir o mesmo exercício ou máquina no mesmo dia do treino."
-                });
-            }
-
-            item.DivisaoTreino = divisao;
-
-            if (dadosAtualizados.OrdemExercicio > 0)
-            {
-                item.OrdemExercicio = dadosAtualizados.OrdemExercicio;
-            }
-
-            item.ExercicioId = dadosAtualizados.ExercicioId;
-            item.MaquinaId = dadosAtualizados.MaquinaId;
-            item.Series = dadosAtualizados.Series;
-
-            if (repeticaoNormalizada is not null)
-            {
-                item.Repeticao = repeticaoNormalizada;
-            }
-
-            if (descansoNormalizado is not null)
-            {
-                item.TempoDescanso = descansoNormalizado;
-            }
-
-            var itensDia = await db.ItensTreino
-                .Where(i => i.TreinoId == item.TreinoId && i.DivisaoTreino == item.DivisaoTreino)
-                .ToListAsync();
-            var alterouAerobico = item.TempoAerobico != dadosAtualizados.TempoAerobico
-                || itensDia.Any(i => i.TempoAerobico != dadosAtualizados.TempoAerobico);
-            item.TempoAerobico = dadosAtualizados.TempoAerobico;
-            foreach (var itemDia in itensDia)
-            {
-                itemDia.TempoAerobico = dadosAtualizados.TempoAerobico;
-            }
-            if (alterouAerobico)
-            {
-                treinoDoItem.Status = "Rascunho";
-            }
-
-            await db.SaveChangesAsync();
-
-            var itemAtualizado = await db.ItensTreino
-                .Include(i => i.Exercicio)
-                    .ThenInclude(e => e!.GrupoMuscular)
-                .Include(i => i.Maquina)
-                    .ThenInclude(m => m!.GrupoMuscular)
-                .FirstAsync(i => i.Id == idItem);
-
-            return Results.Ok(itemAtualizado);
-        });
-
         // DELETE /treinos/{id} -> Desativa uma ficha de treino (Soft Delete)
         grupo.MapDelete("/{id:int}", async (int id, HttpContext httpContext, AppDbContext db) =>
         {
@@ -1002,9 +784,9 @@ public static class TreinoEndpoints
                     foreach (var foco in focosObrigatorios)
                     {
                         bool disponivel = exercicios.Any(e => e.Ativo && e.GrupoMuscularId == grupo.Id
-                                && FocosMusculares.Resolver(nomeGrupo, e.Nome, e.FocoMuscular) == foco)
+                                && FocosMusculares.Resolver(nomeGrupo, e.FocoMuscular) == foco)
                             || maquinas.Any(m => m.Ativo && m.GrupoMuscularId == grupo.Id
-                                && FocosMusculares.Resolver(nomeGrupo, m.Nome, m.FocoMuscular) == foco);
+                                && FocosMusculares.Resolver(nomeGrupo, m.FocoMuscular) == foco);
                         if (!disponivel)
                         {
                             var nomeFoco = foco == "aducao" ? "adutores (adução)" : "abdutores (abdução)";
@@ -1182,7 +964,6 @@ public static class TreinoEndpoints
                 .ThenBy(item => item.OcorrenciaFoco)
                 .ThenBy(item => FocosMusculares.OrdemBiomecanica(
                     item.Grupo.Nome,
-                    item.Exercicio?.Nome ?? item.Maquina?.Nome,
                     item.Exercicio?.FocoMuscular ?? item.Maquina?.FocoMuscular)))
             {
                 int seriesItem = seriesBase;
@@ -1267,7 +1048,7 @@ public static class TreinoEndpoints
         string? experiencia = null,
         int? idade = null)
     {
-        string Foco(string nome, string foco) => FocosMusculares.Resolver(grupoAlvo.Nome, nome, foco);
+        string Foco(string? foco) => FocosMusculares.Resolver(grupoAlvo.Nome, foco);
         int Usos(string foco) => usosDeFocoNoDia.GetValueOrDefault((grupoAlvo.Id, foco));
         int limitePorFoco = grupoAlvo.OrdemPrioridade <= 2 ? 2 : 1;
         bool FocoDisponivel(string foco) =>
@@ -1280,36 +1061,36 @@ public static class TreinoEndpoints
         var exerciciosDoGrupo = exercicios
             .Where(e => e.Ativo && e.GrupoMuscularId == grupoAlvo.Id
                 && !usadosNoDiaExercicio.Contains(e.Id)
-                && FocoDisponivel(Foco(e.Nome, e.FocoMuscular))
-                && FocosMusculares.CompativelComExperiencia(e.Nome, experiencia, idade, e.NivelMinimo))
+                && FocoDisponivel(Foco(e.FocoMuscular))
+                && FocosMusculares.CompativelComExperiencia(experiencia, idade, e.NivelMinimo))
             .ToList();
         var maquinasDoGrupo = maquinas
             .Where(m => m.Ativo && m.GrupoMuscularId == grupoAlvo.Id
                 && !usadosNoDiaMaquina.Contains(m.Id)
-                && FocoDisponivel(Foco(m.Nome, m.FocoMuscular))
-                && FocosMusculares.CompativelComExperiencia(m.Nome, experiencia, idade, m.NivelMinimo))
+                && FocoDisponivel(Foco(m.FocoMuscular))
+                && FocosMusculares.CompativelComExperiencia(experiencia, idade, m.NivelMinimo))
             .ToList();
 
         // Foco geral/desconhecido só participa se não houver uma opção classificada.
-        if (exerciciosDoGrupo.Any(e => Foco(e.Nome, e.FocoMuscular) != "geral")
-            || maquinasDoGrupo.Any(m => Foco(m.Nome, m.FocoMuscular) != "geral"))
+        if (exerciciosDoGrupo.Any(e => Foco(e.FocoMuscular) != "geral")
+            || maquinasDoGrupo.Any(m => Foco(m.FocoMuscular) != "geral"))
         {
-            exerciciosDoGrupo = exerciciosDoGrupo.Where(e => Foco(e.Nome, e.FocoMuscular) != "geral").ToList();
-            maquinasDoGrupo = maquinasDoGrupo.Where(m => Foco(m.Nome, m.FocoMuscular) != "geral").ToList();
+            exerciciosDoGrupo = exerciciosDoGrupo.Where(e => Foco(e.FocoMuscular) != "geral").ToList();
+            maquinasDoGrupo = maquinasDoGrupo.Where(m => Foco(m.FocoMuscular) != "geral").ToList();
         }
 
         // Usa primeiro focos ainda ausentes; só depois admite a segunda ocorrência.
         // A diversidade tem precedência sobre equipamento e ineditismo na semana.
         int menorUso = 0;
-        var contagens = exerciciosDoGrupo.Select(e => Usos(Foco(e.Nome, e.FocoMuscular)))
-            .Concat(maquinasDoGrupo.Select(m => Usos(Foco(m.Nome, m.FocoMuscular)))).ToList();
+        var contagens = exerciciosDoGrupo.Select(e => Usos(Foco(e.FocoMuscular)))
+            .Concat(maquinasDoGrupo.Select(m => Usos(Foco(m.FocoMuscular)))).ToList();
         if (contagens.Count > 0)
         {
             menorUso = contagens.Min();
             exerciciosDoGrupo = exerciciosDoGrupo
-                .Where(e => Usos(Foco(e.Nome, e.FocoMuscular)) == menorUso).ToList();
+                .Where(e => Usos(Foco(e.FocoMuscular)) == menorUso).ToList();
             maquinasDoGrupo = maquinasDoGrupo
-                .Where(m => Usos(Foco(m.Nome, m.FocoMuscular)) == menorUso).ToList();
+                .Where(m => Usos(Foco(m.FocoMuscular)) == menorUso).ToList();
         }
 
         var exerciciosIneditos = exerciciosDoGrupo
@@ -1336,7 +1117,7 @@ public static class TreinoEndpoints
         int ocorrenciaFoco = menorUso + 1;
         if (exercicio is not null)
         {
-            var foco = Foco(exercicio.Nome, exercicio.FocoMuscular);
+            var foco = Foco(exercicio.FocoMuscular);
             ocorrenciaFoco = Usos(foco) + 1;
             usosDeFocoNoDia[(grupoAlvo.Id, foco)] = ocorrenciaFoco;
             usadosNoDiaExercicio.Add(exercicio.Id);
@@ -1344,7 +1125,7 @@ public static class TreinoEndpoints
         }
         if (maquina is not null)
         {
-            var foco = Foco(maquina.Nome, maquina.FocoMuscular);
+            var foco = Foco(maquina.FocoMuscular);
             ocorrenciaFoco = Usos(foco) + 1;
             usosDeFocoNoDia[(grupoAlvo.Id, foco)] = ocorrenciaFoco;
             usadosNoDiaMaquina.Add(maquina.Id);
@@ -1363,14 +1144,13 @@ public static class TreinoEndpoints
             return null;
 
         if (FocosMusculares.CompativelComExperiencia(
-            nomeMovimento,
             aluno.Experiencia,
             nivelMinimoItem: nivelMinimoItem))
         {
             return null;
         }
 
-        var nivelExigido = FocosMusculares.ResolverNivelMinimo(nomeMovimento, nivelMinimoItem);
+        var nivelExigido = FocosMusculares.NormalizarNivelMinimo(nivelMinimoItem);
         var artigo = tipoItem == "máquina" ? "A" : "O";
         return $"{artigo} {tipoItem} \"{nomeMovimento}\" exige nível {nivelExigido}, acima do nível do aluno ({aluno.Experiencia}).";
     }

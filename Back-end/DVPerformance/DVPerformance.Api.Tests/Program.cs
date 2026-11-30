@@ -153,20 +153,15 @@ Testar("modelo mapeia os dois vínculos e snapshot não possui alterações pend
     Exigir(!db.Database.HasPendingModelChanges(), "Snapshot deve corresponder ao modelo atual.");
 });
 
-Testar("migration completa fichas antigas com dica distinta do mesmo objetivo e cria restrição", () =>
+Testar("migration inicial consolidada cria a coluna da segunda dica e a restrição de dicas distintas", () =>
 {
-    var migracao = new AdicionarSegundaDicaAoTreino();
-    Exigir(migracao.UpOperations.OfType<AddColumnOperation>().Single().Name == "segunda_dica_objetivo_id",
-        "Criar a coluna da segunda dica.");
-    var sql = migracao.UpOperations.OfType<SqlOperation>().Single().Sql;
-    Exigir(sql.Contains("dica.objetivo = primeira.objetivo")
-        && sql.Contains("dica.id <> primeira.id") && sql.Contains("WHERE treino.dica_objetivo_id IS NULL"),
-        "Preservar a primeira dica, completar fichas sem dica e selecionar outra do mesmo objetivo.");
-    Exigir(migracao.UpOperations.OfType<AddCheckConstraintOperation>()
-        .Any(op => op.Name == "ck_treinos_dicas_distintas"), "Impedir IDs duplicados no banco.");
-    var script = db.GetService<IMigrator>().GenerateScript(
-        "20261104005602_AdicionarPesoAlturaEDataCadastroAoAluno",
-        "20261108160000_AdicionarSegundaDicaAoTreino");
+    var migracao = new CriarTabelasIniciais();
+    var tabelaTreinos = migracao.UpOperations.OfType<CreateTableOperation>().Single(t => t.Name == "treinos");
+    Exigir(tabelaTreinos.Columns.Any(c => c.Name == "segunda_dica_objetivo_id"),
+        "Criar a coluna da segunda dica na estrutura inicial.");
+    Exigir(tabelaTreinos.CheckConstraints.Any(op => op.Name == "ck_treinos_dicas_distintas"),
+        "Impedir IDs duplicados de dicas no banco.");
+    var script = db.GetService<IMigrator>().GenerateScript();
     Exigir(script.Contains("segunda_dica_objetivo_id") && script.Contains("FOREIGN KEY"),
         "Gerar SQL de migração válido sem conectar ao banco.");
 });
@@ -232,22 +227,21 @@ Testar("API serializa a data ISO e banco mantém somente nascimento", () =>
     Exigir(entidade.FindProperty("IdadeLegada") is null, "Não mapear a antiga coluna de idade.");
 });
 
-Testar("migração remove somente a idade antiga e atualiza focos e prioridades", () =>
+Testar("migration inicial consolidada cria data_de_nascimento sem idade_legada e inclui foco_muscular e nivel_minimo", () =>
 {
-    var migracao = new RemoverIdadeLegadaEAdicionarFocosMusculares();
-    var removida = migracao.UpOperations.OfType<DropColumnOperation>().Single();
-    Exigir(removida.Table == "alunos" && removida.Name == "idade_legada",
-        "Remover apenas a idade antiga, preservando data de nascimento.");
-    var colunas = migracao.UpOperations.OfType<AddColumnOperation>().ToArray();
-    Exigir(colunas.Length == 2 && colunas.All(c => c.Name == "foco_muscular" && !c.IsNullable)
-        && colunas.Select(c => c.Table).ToHashSet().SetEquals(["exercicios", "maquinas"]),
-        "Persistir o foco nas duas modalidades.");
-    var script = db.GetService<IMigrator>().GenerateScript(
-        "20261109235000_SubstituirIdadePorDataDeNascimento",
-        "20261111222146_RemoverIdadeLegadaEAdicionarFocosMusculares");
-    Exigir(script.Contains("DROP COLUMN idade_legada") && script.Contains("ADD foco_muscular"),
-        "Gerar SQL válido da remoção e dos focos.");
-    Exigir(!script.Contains("DROP COLUMN data_de_nascimento"), "Preservar aniversários cadastrados.");
+    var migracao = new CriarTabelasIniciais();
+    var tabelas = migracao.UpOperations.OfType<CreateTableOperation>().ToDictionary(t => t.Name);
+    Exigir(tabelas["alunos"].Columns.Any(c => c.Name == "data_de_nascimento")
+        && tabelas["alunos"].Columns.All(c => c.Name != "idade" && c.Name != "idade_legada"),
+        "Criar apenas data_de_nascimento na tabela alunos.");
+    Exigir(tabelas["exercicios"].Columns.Any(c => c.Name == "foco_muscular" && !c.IsNullable)
+        && tabelas["exercicios"].Columns.Any(c => c.Name == "nivel_minimo" && !c.IsNullable)
+        && tabelas["maquinas"].Columns.Any(c => c.Name == "foco_muscular" && !c.IsNullable)
+        && tabelas["maquinas"].Columns.Any(c => c.Name == "nivel_minimo" && !c.IsNullable),
+        "Persistir foco_muscular e nivel_minimo nas duas modalidades.");
+    var script = db.GetService<IMigrator>().GenerateScript();
+    Exigir(script.Contains("foco_muscular") && script.Contains("nivel_minimo") && !script.Contains("idade_legada"),
+        "Gerar SQL válido da estrutura consolidada.");
     Exigir(!db.GetService<IMigrator>().HasPendingModelChanges(), "Snapshot acompanha o modelo atual.");
 });
 

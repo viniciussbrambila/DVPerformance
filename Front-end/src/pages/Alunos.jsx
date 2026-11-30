@@ -40,7 +40,6 @@ import {
   obterDataCadastro,
   formatarDataCadastro,
   filtrarAlunosCadastrados,
-  prepararAlunosRelatorio,
   exportarPdfRelatorio,
 } from "../utils/relatorios";
 import AddIcon from "@mui/icons-material/Add";
@@ -368,9 +367,7 @@ export default function Alunos() {
   };
 
   const usuarioId = lerUsuarioSessao()?.id;
-  const alunosVisiveis = usuarioId
-    ? prepararAlunosRelatorio(alunos, usuarioId)
-    : [];
+  const alunosVisiveis = usuarioId ? alunos : [];
   const [dataInicio, dataFim] = intervaloData;
   const filtrados = filtrarAlunosCadastrados(alunosVisiveis, {
     busca,

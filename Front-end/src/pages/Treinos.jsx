@@ -43,8 +43,12 @@ export default function Treinos() {
         lerCache(`alunosSemTreino:${usuarioInicial.id}`)) ||
       [],
   );
-  const [carregando, setCarregando] = useState(() =>
-    Boolean(usuarioInicial?.id),
+  const [carregando, setCarregando] = useState(
+    () =>
+      Boolean(
+        usuarioInicial?.id &&
+          !lerCache(`alunosSemTreino:${usuarioInicial.id}`),
+      ),
   );
   const [erros, setErros] = useState([]);
   const [escolhendoDivisao, setEscolhendoDivisao] = useState(false);
@@ -67,25 +71,23 @@ export default function Treinos() {
       }
 
       const chave = `alunosSemTreino:${usuarioLogado.id}`;
-      setCarregando(true);
+      if (!lerCache(chave)) {
+        setCarregando(true);
+      }
 
       try {
-        const dados = await buscarComCache(
-          chave,
-          async () => {
-            const response = await fetchAutenticado(
-              `${ALUNOS_API_URL}/sem-treino?usuarioId=${usuarioLogado.id}`,
-              { cache: "no-store" },
+        const dados = await buscarComCache(chave, async () => {
+          const response = await fetchAutenticado(
+            `${ALUNOS_API_URL}/sem-treino?usuarioId=${usuarioLogado.id}`,
+            { cache: "no-store" },
+          );
+          if (!response.ok) {
+            throw new Error(
+              `Não foi possível carregar os alunos sem treino (HTTP ${response.status}).`,
             );
-            if (!response.ok) {
-              throw new Error(
-                `Não foi possível carregar os alunos sem treino (HTTP ${response.status}).`,
-              );
-            }
-            return response.json();
-          },
-          { forcar: true },
-        );
+          }
+          return response.json();
+        });
         if (!ativo) return;
         const lista = Array.isArray(dados) ? dados : [];
         setAlunos(lista);

@@ -41,32 +41,16 @@ public static class MaquinaEndpoints
             {
                 // RF03: Retorna exclusivamente as máquinas da conta deste Personal
                 query = query.Where(m => m.UsuarioId == idResolvido.Value);
-
-                var maquinasPersonal = await query
-                    .OrderBy(m => m.GrupoMuscular!.Regiao)
-                    .ThenBy(m => m.GrupoMuscular!.OrdemPrioridade)
-                    .ThenBy(m => m.GrupoMuscular!.Nome)
-                    .ThenBy(m => m.Nome)
-                    .ToListAsync();
-
-                return Results.Ok(maquinasPersonal);
             }
 
-            // Caso a requisição não informe usuarioId (ex.: testes gerais), evita exibir cópias repetidas entre múltiplos Personals
-            var todas = await query
-                .OrderBy(m => m.Id)
-                .ToListAsync();
-
-            var maquinasUnicas = todas
-                .GroupBy(m => (m.GrupoMuscularId, Nome: CatalogoPadraoService.NormalizarNome(m.Nome)))
-                .Select(g => g.First())
+            var maquinas = await query
                 .OrderBy(m => m.GrupoMuscular!.Regiao)
                 .ThenBy(m => m.GrupoMuscular!.OrdemPrioridade)
                 .ThenBy(m => m.GrupoMuscular!.Nome)
                 .ThenBy(m => m.Nome)
-                .ToList();
+                .ToListAsync();
 
-            return Results.Ok(maquinasUnicas);
+            return Results.Ok(maquinas);
         });
 
         // GET /maquinas/{id} -> Busca uma máquina ativa específica pelo Id no banco
@@ -345,22 +329,17 @@ public static class MaquinaEndpoints
 
         if (grupoEncontrado is not null)
         {
-            if (!string.IsNullOrWhiteSpace(maquina.FocoMuscular)
-                && !FocosMusculares.Valido(grupoEncontrado.Nome, maquina.FocoMuscular))
+            if (string.IsNullOrWhiteSpace(maquina.FocoMuscular))
+            {
+                erros.Add("Selecione um foco muscular específico (padrão de movimento) para que a máquina se encaixe corretamente na geração de treinos.");
+            }
+            else if (!FocosMusculares.Valido(grupoEncontrado.Nome, maquina.FocoMuscular))
             {
                 erros.Add("Selecione um foco muscular válido para o grupo informado.");
             }
             else
             {
-                var focoResolvido = FocosMusculares.Resolver(grupoEncontrado.Nome, nome, maquina.FocoMuscular);
-                if (focoResolvido == "geral")
-                {
-                    erros.Add("Selecione um foco muscular específico (padrão de movimento) para que a máquina se encaixe corretamente na geração de treinos.");
-                }
-                else
-                {
-                    maquina.FocoMuscular = focoResolvido;
-                }
+                maquina.FocoMuscular = maquina.FocoMuscular.Trim();
             }
         }
 
@@ -370,7 +349,7 @@ public static class MaquinaEndpoints
         }
         else
         {
-            maquina.NivelMinimo = FocosMusculares.ResolverNivelMinimo(nome, maquina.NivelMinimo);
+            maquina.NivelMinimo = FocosMusculares.NormalizarNivelMinimo(maquina.NivelMinimo);
         }
 
         return (erros, grupoEncontrado);
